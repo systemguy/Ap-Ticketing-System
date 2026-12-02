@@ -10,6 +10,7 @@ import ProfilePage from './pages/ProfilePage';
 import IncidentTimelinePage from './pages/IncidentTimelinePage';
 import NewTicketPage from './pages/NewTicketPage';
 import AdminPage from './pages/admin/AdminPage';
+import AnalyticsPage from './pages/admin/AnalyticsPage';
 import SchedulePage from './pages/schedule/SchedulePage';
 import EscalationPage from './pages/escalation/EscalationPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -52,6 +53,8 @@ function App() {
           {/* Admins only */}
           <Route element={<RoleRoute allow="admin" />}>
             <Route path="/admin" element={<AdminPage />} />
+            {/* Business analytics tab (Sprint 5) */}
+            <Route path="/admin/analytics" element={<AnalyticsPage />} />
           </Route>
         </Route>
 
