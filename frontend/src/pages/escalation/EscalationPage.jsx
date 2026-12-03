@@ -48,9 +48,13 @@ const fromDraft = (d) => {
 // One page per team: its escalation chain (who gets an unacknowledged ticket at each level,
 // and after how long for each severity) and the open tickets with when they escalate next.
 // Everyone on the team can see it; the team lead and admins can change it.
-export default function EscalationPage() {
-  const { team: teamParam } = useParams();
+// embedded: shown inside the admin console. The console picks the team (team, onTeamChange)
+// instead of the URL, and team tabs are buttons so the page never changes.
+export default function EscalationPage({ embedded = false, team: embeddedTeam = '', onTeamChange }) {
+  const params = useParams();
+  const teamParam = embedded ? embeddedTeam : params.team;
   const navigate = useNavigate();
+  const Wrap = embedded ? 'section' : 'main';
   const { isAdmin, leads, myTeams, loadingUser, logout } = useSession();
 
   const [allTeams, setAllTeams] = useState([]);
@@ -142,7 +146,14 @@ export default function EscalationPage() {
       </main>
     );
   }
-  if (visible.length && !team) return <Navigate to={`/escalation/${encodeURIComponent(visible[0].name)}`} replace />;
+  // No team (or one this person can't see): go to their first team
+  if (visible.length && !team) {
+    if (embedded) {
+      if (onTeamChange) setTimeout(() => onTeamChange(visible[0].name), 0);
+      return <p className="muted">Loading…</p>;
+    }
+    return <Navigate to={`/escalation/${encodeURIComponent(visible[0].name)}`} replace />;
+  }
   if (!team) return <main className="page"><p className="muted">Loading…</p></main>;
 
   const canEdit = Boolean(data?.canEdit);
@@ -236,7 +247,7 @@ export default function EscalationPage() {
   const tickets = data?.tickets || [];
 
   return (
-    <main className="page page-wide escalation">
+    <Wrap className={embedded ? 'escalation console-panel' : 'page page-wide escalation'}>
       <div className="page-head">
         <div>
           <p className="eyebrow">Escalation policy</p>
@@ -253,10 +264,17 @@ export default function EscalationPage() {
       {visible.length > 1 && (
         <nav className="team-tabs" aria-label="Teams">
           {visible.map((t) => (
-            <NavLink key={t.name} to={`/escalation/${encodeURIComponent(t.name)}`}>
-              {t.name}
-              {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
-            </NavLink>
+            embedded ? (
+              <button key={t.name} type="button" className={t.name === team.name ? 'active' : ''} onClick={() => onTeamChange?.(t.name)}>
+                {t.name}
+                {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
+              </button>
+            ) : (
+              <NavLink key={t.name} to={`/escalation/${encodeURIComponent(t.name)}`}>
+                {t.name}
+                {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
+              </NavLink>
+            )
           ))}
         </nav>
       )}
@@ -524,6 +542,6 @@ export default function EscalationPage() {
           </section>
         </>
       )}
-    </main>
+    </Wrap>
   );
 }

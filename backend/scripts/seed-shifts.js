@@ -42,8 +42,8 @@ const TEAMS = {
 const UNOWNED_SERVICE = 'general request'
 
 // Morgan leads HVAC, Plumbing and Electrical; Jordan leads OIT. Neither is on the rota.
-// Each team has three responders who rotate, so every shift has a primary and a secondary
-// on call and nobody is primary on back-to-back shifts.
+// Each team has four responders in two pairs. The pairs take turns, so every shift has a
+// primary and a secondary on call and nobody is on call on back-to-back shifts.
 const ROSTER = [
 	{ key: 'morgan', name: 'Morgan Lee', email: 'morgan.lee@residence.test', team: 'HVAC', leads: ['HVAC', 'Plumbing', 'Electrical'] },
 	{ key: 'jordan', name: 'Jordan Price', email: 'jordan.price@residence.test', team: 'OIT', leads: ['OIT'] },
@@ -59,26 +59,29 @@ const ROSTER = [
 	{ key: 'victor', name: 'Victor Cole', email: 'victor.cole@residence.test', team: 'Electrical' },
 	{ key: 'kai', name: 'Kai Turner', email: 'kai.turner@residence.test', team: 'OIT' },
 	{ key: 'rosa', name: 'Rosa Lima', email: 'rosa.lima@residence.test', team: 'OIT' },
+	{ key: 'owen', name: 'Owen Brooks', email: 'owen.brooks@residence.test', team: 'HVAC' },
+	{ key: 'paula', name: 'Paula Grant', email: 'paula.grant@residence.test', team: 'Plumbing' },
+	{ key: 'elena', name: 'Elena Ruiz', email: 'elena.ruiz@residence.test', team: 'Electrical' },
+	{ key: 'ian', name: 'Ian Moss', email: 'ian.moss@residence.test', team: 'OIT' },
 ]
 const ROTA = {
-	HVAC: ['tim', 'hank', 'quinn'],
-	Plumbing: ['jane', 'priya', 'omar'],
-	Electrical: ['sam', 'lena', 'victor'],
-	OIT: ['nina', 'kai', 'rosa'],
+	HVAC: ['tim', 'hank', 'quinn', 'owen'],
+	Plumbing: ['jane', 'priya', 'omar', 'paula'],
+	Electrical: ['sam', 'lena', 'victor', 'elena'],
+	OIT: ['nina', 'kai', 'rosa', 'ian'],
 }
 
-// Who covers a slot: the team's three responders take turns as primary, and the next one in
-// line is secondary. Consecutive slots (including overnight into the next morning) always have
-// different primaries, and each person's slot moves from day to day.
+// Who covers a slot. k counts slots in order (overnight runs into the next morning), and the two
+// pairs alternate, so whoever is on call gets the next shift off. Inside a pair, primary and
+// secondary swap each time the pair comes back.
 // With --swap, Morgan is primary for the HVAC mornings (never back to back: mornings are 16 h apart).
 function coverFor(team, slot, date) {
 	const rota = ROTA[team]
-	// Shifting by one each day means nobody gets the same slot every day
-	const k = dayNumber(date) * 4 + Object.keys(SLOTS).indexOf(slot)
-	const primary = SWAP && team === 'HVAC' && slot === 'morning' ? 'morgan' : rota[k % 3]
-	let secondary = rota[(k + 1) % 3]
-	if (secondary === primary) secondary = rota[(k + 2) % 3]
-	return { primary, secondary }
+	const k = dayNumber(date) * 3 + Object.keys(SLOTS).indexOf(slot)
+	const pair = k % 2 === 0 ? [rota[0], rota[1]] : [rota[2], rota[3]]
+	const flip = Math.floor(k / 2) % 2
+	const primary = SWAP && team === 'HVAC' && slot === 'morning' ? 'morgan' : pair[flip]
+	return { primary, secondary: pair[1 - flip] }
 }
 
 // The slot happening right now, so coverage starts at this moment

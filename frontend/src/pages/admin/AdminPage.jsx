@@ -8,7 +8,6 @@ import { useSession } from '../../context/SessionContext';
 import Modal, { ErrorList } from '../../components/Modal';
 import { formatTime } from '../../data/shifts';
 import { serviceLabel } from '../../data/services';
-import AdminTabs from './AdminTabs';
 import './Admin.css';
 
 const NO_ONE = {
@@ -26,7 +25,8 @@ const deletedNote = (x) => `Deleted${x.deletedBy ? ` by ${x.deletedBy.name}` : '
 // Admin portal: every team at a glance, who leads it and who is on call, its services, and every
 // account. Deleting anything here is a soft delete: it leaves the lists people pick from but stays
 // in history, and it's refused (with the reasons listed) until whatever depends on it is moved.
-export default function AdminPage() {
+// The console's Overview tab: teams, services and accounts (embedded drops the page heading)
+export default function AdminPage({ embedded = false }) {
   const navigate = useNavigate();
   const { logout, userId } = useSession();
   const [overview, setOverview] = useState(null);
@@ -122,23 +122,25 @@ export default function AdminPage() {
   if (error) {
     return (
       <main className="page page-wide">
-        <h1>Admin portal</h1>
-        <AdminTabs />
         <ErrorList error={error} />
       </main>
     );
   }
   if (!overview) return <main className="page page-wide"><p className="muted">Loading the admin portal…</p></main>;
 
+  const Wrap = embedded ? 'section' : 'main';
   const { counts, teams, unownedServices, deletedTeams = [] } = overview;
   const teamNames = teams.map((t) => t.name);
 
   return (
-    <main className="page page-wide admin">
-      <p className="eyebrow">Administration</p>
-      <h1>Admin portal</h1>
+    <Wrap className={embedded ? 'admin console-panel' : 'page page-wide admin'}>
+      {!embedded && (
+        <>
+          <p className="eyebrow">Administration</p>
+          <h1>Admin portal</h1>
+        </>
+      )}
       <p className="lede">Teams, their leads and who is on call right now, their services, and every account in the system.</p>
-      <AdminTabs />
 
       <div className="stat-row">
         <div className="stat"><span className="stat-value">{counts.activeTickets}</span><span className="stat-label">Active tickets</span></div>
@@ -411,6 +413,6 @@ export default function AdminPage() {
           </div>
         </Modal>
       )}
-    </main>
+    </Wrap>
   );
 }

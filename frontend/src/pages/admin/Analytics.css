@@ -1,7 +1,10 @@
 /* Admin dashboard tabs and the Analytics tab (Sprint 5) */
 
-.admin-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 24px 0 8px; }
-.admin-tabs a {
+/* Console tabs: buttons that switch panels on the same page */
+.admin-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 24px 0 8px; overflow-x: auto; }
+.admin-tabs button { background: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.admin-tabs a,
+.admin-tabs button {
   padding: 10px 0;
   margin-bottom: -1px;
   font-size: 13px;
@@ -11,8 +14,9 @@
   color: var(--muted);
   border-bottom: 2px solid transparent;
 }
-.admin-tabs a:hover { color: var(--accent); }
-.admin-tabs a.active { color: var(--ink); border-bottom-color: var(--accent); }
+.admin-tabs a:hover, .admin-tabs button:hover { color: var(--accent); }
+.admin-tabs a.active, .admin-tabs button.active { color: var(--ink); border-bottom-color: var(--accent); }
+.console-panel { margin-top: 24px; }
 
 .analytics-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 20px 0 8px; font-size: 14px; }
 .analytics-meta .btn { margin: 0 0 0 auto; }

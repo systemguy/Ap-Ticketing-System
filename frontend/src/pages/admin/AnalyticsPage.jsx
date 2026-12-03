@@ -6,7 +6,6 @@ import { useSession } from '../../context/SessionContext';
 import { ErrorList } from '../../components/Modal';
 import { SEVERITIES } from '../../data/severity';
 import { serviceLabel } from '../../data/services';
-import AdminTabs from './AdminTabs';
 import './Admin.css';
 import './Analytics.css';
 
@@ -93,7 +92,8 @@ function Ranked({ rows, empty, render }) {
 
 // Admin dashboard, Analytics tab (Sprint 5). Everything counts history: deleted accounts, services
 // and incidents are included and marked "deleted". "This month" is the calendar month (Central time).
-export default function AnalyticsPage() {
+// embedded: shown as a tab inside the admin console (no page heading)
+export default function AnalyticsPage({ embedded = false }) {
   const navigate = useNavigate();
   const { logout } = useSession();
   const [data, setData] = useState(null);
@@ -131,21 +131,21 @@ export default function AnalyticsPage() {
     };
   }, [load]);
 
+  const Wrap = embedded ? 'section' : 'main';
   const header = (
     <>
-      <p className="eyebrow">Administration</p>
-      <h1>Admin portal</h1>
+      {!embedded && <p className="eyebrow">Administration</p>}
+      {!embedded && <h1>Analytics</h1>}
       <p className="lede">How the business is doing: users, incidents, response times and escalations. Deleted accounts, services and incidents still count as history.</p>
-      <AdminTabs />
     </>
   );
 
   if (!data) {
     return (
-      <main className="page page-wide admin">
+      <Wrap className={embedded ? 'admin console-panel' : 'page page-wide admin'}>
         {header}
         {error ? <ErrorList error={error} /> : <p className="muted">Loading analytics…</p>}
-      </main>
+      </Wrap>
     );
   }
 
@@ -160,7 +160,7 @@ export default function AnalyticsPage() {
   const sevTotal = sevRows.reduce((n, r) => n + r.value, 0);
 
   return (
-    <main className="page page-wide admin analytics">
+    <Wrap className={embedded ? 'admin analytics console-panel' : 'page page-wide admin analytics'}>
       {header}
 
       <div className="analytics-meta">
@@ -311,6 +311,6 @@ export default function AnalyticsPage() {
           {escalations.skippedCatchUp > 0 && ` ${plural(escalations.skippedCatchUp, 'step')} happened while the timer was catching up, so nobody was notified. They still count.`}
         </p>
       </section>
-    </main>
+    </Wrap>
   );
 }

@@ -5,6 +5,7 @@ import { useSession } from '../context/SessionContext';
 import { SEVERITIES, severityOf } from '../data/severity';
 import { teamOf, useServices } from '../data/useServices';
 import { formatDate, formatStatus, nameOf } from '../utils/incidents';
+import OverrideDialog from '../components/OverrideDialog';
 
 // Sprint 5: the auditor's view of every incident (all teams, all time, deleted ones too).
 // Read-only: no status, edit or delete buttons here, and the timeline page hides its note box
@@ -84,7 +85,9 @@ function ChipFilter({ legend, options, selected, onChange, mode, onModeChange, r
   );
 }
 
-export default function AuditIncidents() {
+// Also the admin console's Incidents tab: admin adds an Override button on every row,
+// embedded drops the page wrapper and heading.
+export default function AuditIncidents({ admin = false, embedded = false }) {
   const navigate = useNavigate();
   const { logout } = useSession();
   const { byTeam, teams } = useServices();
@@ -97,6 +100,9 @@ export default function AuditIncidents() {
   const [preset, setPreset] = useState('all');
   const [custom, setCustom] = useState({ from: '', to: '' });
   const [showDeleted, setShowDeleted] = useState(true);
+  const [overrideId, setOverrideId] = useState(null); // incident in the override dialog
+  const [reloads, setReloads] = useState(0); // bump to reload after an override
+  const [notice, setNotice] = useState('');
 
   const [incidents, setIncidents] = useState([]);
   const [knownServices, setKnownServices] = useState([]); // includes services that were deleted since
@@ -114,7 +120,10 @@ export default function AuditIncidents() {
     [serviceMode === 'only' ? 'service' : 'excludeService']: serviceSel,
     from: range.from,
     to: range.to,
-  }), [severity, teamSel, teamMode, serviceSel, serviceMode, range.from, range.to]);
+    // Admins only see deleted incidents when they ask for them
+    includeDeleted: admin ? 1 : undefined,
+    reloads,
+  }), [severity, teamSel, teamMode, serviceSel, serviceMode, range.from, range.to, admin, reloads]);
   const filtersKey = JSON.stringify(filters);
 
   const handleAuthError = useCallback((err) => {
@@ -128,7 +137,8 @@ export default function AuditIncidents() {
     if (customIncomplete || customBackwards) return undefined; // wait for a usable range
     let alive = true;
     setLoading(true);
-    listTickets(JSON.parse(filtersKey))
+    const { reloads: _r, ...query } = JSON.parse(filtersKey);
+    listTickets(query)
       .then((tickets) => {
         if (!alive) return;
         setIncidents(tickets);
@@ -163,16 +173,22 @@ export default function AuditIncidents() {
     setCustom({ from: '', to: '' });
   }
 
+  const Wrap = embedded ? 'section' : 'main';
   return (
-    <main className="page page-wide">
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Auditor · read-only</p>
-          <h1>All Incidents</h1>
-          <p className="lede">Every incident from every team, including resolved, closed and deleted ones. You can read them but not change them.</p>
+    <Wrap className={embedded ? 'console-panel' : 'page page-wide'}>
+      {embedded ? (
+        <p className="lede">Every incident from every team. Use <b>Override</b> to force a status or reassign; a reason is required and goes on the timeline.</p>
+      ) : (
+        <div className="page-head">
+          <div>
+            <p className="eyebrow">Auditor · read-only</p>
+            <h1>All Incidents</h1>
+            <p className="lede">Every incident from every team, including resolved, closed and deleted ones. You can read them but not change them.</p>
+          </div>
+          <Link to="/tickets/new" className="btn">Report an Issue</Link>
         </div>
-        <Link to="/tickets/new" className="btn">Report an Issue</Link>
-      </div>
+      )}
+      {notice && <p className="flash flash-ok" role="status">{notice}</p>}
 
       <section className="card audit-filters" aria-label="Filters">
         <ChipFilter
@@ -274,6 +290,7 @@ export default function AuditIncidents() {
               <th>Reported By</th>
               <th>Filed</th>
               <th>Status</th>
+              {admin && <th></th>}
             </tr>
           </thead>
           <tbody>
@@ -310,17 +327,33 @@ export default function AuditIncidents() {
                       {incident.assignedTo ? `→ ${nameOf(incident.assignedTo)}` : 'Unassigned'}
                     </div>
                   </td>
+                  {admin && (
+                    <td>
+                      {!deleted && <button type="button" className="btn btn-small btn-outline" onClick={() => setOverrideId(incident._id)}>Override</button>}
+                    </td>
+                  )}
                 </tr>
               );
             })}
             {!loading && visible.length === 0 && (
               <tr>
-                <td colSpan={8} className="muted">No incidents match these filters.</td>
+                <td colSpan={admin ? 9 : 8} className="muted">No incidents match these filters.</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-    </main>
+      {overrideId && (
+        <OverrideDialog
+          ticketId={overrideId}
+          onClose={() => setOverrideId(null)}
+          onDone={(message) => {
+            setOverrideId(null);
+            setNotice(`${message}. It’s on the timeline.`);
+            setReloads((n) => n + 1);
+          }}
+        />
+      )}
+    </Wrap>
   );
 }

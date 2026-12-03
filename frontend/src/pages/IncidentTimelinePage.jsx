@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { addComment, changeStatus, getTicket, reassignTicket } from '../api/tickets';
+import { addComment, changeStatus, confirmFix, getTicket, reassignTicket, reopenTicket } from '../api/tickets';
 import { timed } from '../api/metrics';
 import { useSession } from '../context/SessionContext';
 import Modal from '../components/Modal';
+import OverrideDialog from '../components/OverrideDialog';
 import { severityOf } from '../data/severity';
 import { formatTime } from '../data/shifts';
 import { formatDate, formatStatus, nameOf } from '../utils/incidents';
@@ -78,6 +79,23 @@ function describe(event) {
       const from = nameOf(event.from);
       return (from ? `${head}: reassigned from ${from} to ${nameOf(event.to)}.` : `${head}: assigned to ${nameOf(event.to)}.`) + skipped;
     }
+    case 'override': {
+      // An admin or team lead overrode the normal rules; the reason is always recorded
+      const why = event.comment ? ` Reason: “${event.comment}”` : '';
+      if (event.fields?.includes('assignee')) {
+        const from = nameOf(event.from);
+        const to = nameOf(event.to);
+        const what = to ? (from ? `reassigned this from ${from} to ${to}` : `assigned this to ${to}`) : `unassigned ${from || 'it'}`;
+        return `OVERRIDE: ${actor} ${what}.${why}`;
+      }
+      return `OVERRIDE: ${actor} changed status from ${formatStatus(event.from)} to ${formatStatus(event.to)}.${why}`;
+    }
+    case 'confirmed':
+      return `${actor} confirmed it's fixed, so it's closed.${event.comment ? ` ${event.comment}.` : ''}`;
+    case 'reopened':
+      return `${actor} reopened it: “${event.comment || 'still not fixed'}”. It went back to the same technician at a higher priority.`;
+    case 'auto_closed':
+      return 'Closed automatically: the reporter didn’t answer for 72 hours after it was resolved.';
     case 'deleted':
       return `${actor} deleted this incident. It no longer shows in any list, but it stays in the history.`;
     case 'final_escalation': {
@@ -87,6 +105,51 @@ function describe(event) {
     default:
       return `${actor} updated this incident`;
   }
+}
+
+// "Is it fixed?" for the reporter once an incident is Resolved: confirm (with an optional
+// 1-5 rating) or reopen it. No answer for 72 hours closes it automatically.
+function ConfirmFix({ onConfirm, onReopen }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [reopening, setReopening] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (fn) => {
+    setBusy(true);
+    setError('');
+    try { await fn(); } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <section className="card confirm-fix" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading">Is it fixed?</h2>
+      <p className="muted">Let the team know. If you don’t answer within 72 hours, it closes on its own.</p>
+      {!reopening ? (
+        <>
+          <div className="stars" role="radiogroup" aria-label="Rate the fix (optional)">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={rating === n} className={n <= rating ? 'star on' : 'star'} onClick={() => setRating(n === rating ? 0 : n)} aria-label={`${n} of 5`}>★</button>
+            ))}
+            <span className="muted">{rating ? `${rating} of 5` : 'Rate it (optional)'}</span>
+          </div>
+          <div className="modal-actions" style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className="btn" disabled={busy} onClick={() => run(() => onConfirm(rating || undefined))}>Yes, it’s fixed</button>
+            <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setReopening(true)}>No, still broken</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label htmlFor="reopen-comment">What’s still wrong? (optional)</label>
+          <textarea id="reopen-comment" className="pf-bio-input" rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <div className="modal-actions" style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => run(() => onReopen(comment.trim()))}>Reopen it</button>
+            <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setReopening(false)}>Back</button>
+          </div>
+        </>
+      )}
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </section>
+  );
 }
 
 function ConfirmStatusDialog({ status, busy, onCancel, onConfirm }) {
@@ -177,6 +240,7 @@ export default function IncidentTimelinePage() {
   const [comment, setComment] = useState('');
   const [pending, setPending] = useState(null); // status waiting on confirmation
   const [reassigning, setReassigning] = useState(false); // reassign confirmation open
+  const [overriding, setOverriding] = useState(false); // override dialog open (admins and this team's lead)
 
   const back = canSeeQueue ? { to: '/incidents', label: 'Back to team queue' }
     : isAuditor ? { to: '/incidents', label: 'Back to all incidents' }
@@ -321,6 +385,30 @@ export default function IncidentTimelinePage() {
         </p>
       )}
 
+      {/* Closure confirmation (novel feature): the reporter says if it's really fixed */}
+      {ticket.status === 'Resolved' && role === 'reporter' && (
+        <ConfirmFix
+          onConfirm={async (rating) => {
+            const res = await confirmFix(id, rating);
+            setFlash({ ok: true, text: res.message });
+            await load();
+          }}
+          onReopen={async (comment) => {
+            const res = await reopenTicket(id, comment);
+            setFlash({ ok: true, text: res.message });
+            await load();
+          }}
+        />
+      )}
+
+      {/* Admins and this team's lead can override the normal rules (a reason is required) */}
+      {data.isLead && ticket.active !== false && (
+        <div className="override-bar">
+          <button type="button" className="btn btn-small btn-outline" onClick={() => setOverriding(true)}>Override…</button>
+          <span className="muted">Force any status or give it to anyone on the team. Needs a reason.</span>
+        </div>
+      )}
+
       {/* Ticket reached the final escalation step */}
       {ticket.escalationExhaustedAt && ticket.status === 'Open' && data.role === 'solver' && (
         <div className="final-banner" role="alert">
@@ -429,6 +517,18 @@ export default function IncidentTimelinePage() {
           </button>
         </div>
       </form>
+      )}
+
+      {overriding && (
+        <OverrideDialog
+          ticketId={id}
+          onClose={() => setOverriding(false)}
+          onDone={async (message) => {
+            setOverriding(false);
+            setFlash({ ok: true, text: `${message}. It’s on the timeline.` });
+            await load();
+          }}
+        />
       )}
 
       {pending && (

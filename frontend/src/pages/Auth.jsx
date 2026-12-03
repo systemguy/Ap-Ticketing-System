@@ -83,7 +83,10 @@ function Auth() {
       if (isLogin && data.token) reportTiming('login', waited); // for the Performance page
       refresh(); // tell the navbar and route guards who is logged in
       // Staff go to their team queue, residents to their own incidents
-      navigate(homePathFor(data.token), { replace: true });
+      // Came from scanning an asset's QR code: go back to that report
+      let scan = null;
+      try { scan = sessionStorage.getItem('pendingScan'); sessionStorage.removeItem('pendingScan'); } catch { /* ignore */ }
+      navigate(scan ? `/tickets/new?asset=${encodeURIComponent(scan)}` : homePathFor(data.token), { replace: true });
     } catch (err) {
       console.error(err);
       setMessage('Could not connect to the server');

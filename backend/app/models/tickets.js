@@ -3,7 +3,7 @@ const { softDelete } = require('../helpers/softDelete')
 
 
 // Timeline entries the system adds on its own (no person did them)
-const SYSTEM_EVENTS = ['auto_assigned', 'escalated', 'final_escalation']
+const SYSTEM_EVENTS = ['auto_assigned', 'escalated', 'final_escalation', 'auto_closed']
 
 // One timeline entry. Only the backend writes these, and nobody can edit them.
 const EventSchema = new mongoose.Schema({
@@ -142,6 +142,13 @@ const TicketScheme= new mongoose.Schema({
 		select: false,
 		maxlength: [3 * 1024 * 1024, 'Photo is too large'],
 	},
+	// Novel features (Sprint 5): the maintenance task or asset it came from, and the reporter's
+	// closure confirmation (when they confirmed it, their 1-5 rating, how often they reopened it)
+	scheduleId: { type: mongoose.Schema.Types.ObjectId, ref: 'MaintenanceSchedule' },
+	assetId: { type: mongoose.Schema.Types.ObjectId, ref: 'Asset' },
+	confirmedAt: { type: Date },
+	rating: { type: Number, min: 1, max: 5 },
+	reopenCount: { type: Number, default: 0 },
 	// The ticket's timeline: who did what and when, oldest first
 	events: [EventSchema]
 
