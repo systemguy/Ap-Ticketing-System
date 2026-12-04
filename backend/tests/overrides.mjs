@@ -37,11 +37,14 @@ async function main() {
   r = await override(admin, { status: 'Investigating', reason: 'Closed by mistake' })
   check('an admin forces Closed → Investigating (normally illegal)', r.status === 200 && (await get(t._id, admin)).status === 'Investigating')
 
-  r = await override(admin, { assignTo: ids['hank.hill'], reason: 'Hank knows this unit' })
+  // Give it to whichever of Hank or Tim doesn't hold it now (who's on call depends on the hour)
+  const holder = String((await get(t._id, admin)).assignedTo?._id ?? '')
+  const [toKey, toName, toToken] = holder === String(ids['hank.hill']) ? ['tim.walker', 'Tim Walker', tim] : ['hank.hill', 'Hank Hill', hank]
+  r = await override(admin, { assignTo: ids[toKey], reason: 'Knows this unit' })
   tk = await get(t._id, admin)
   ev = overrideEvents(tk).at(-1)
-  check('an admin reassigns to anyone on the team', r.status === 200 && tk.assignedTo?.name === 'Hank Hill' && ev.fields.includes('assignee') && ev.to === 'Hank Hill' && ev.comment === 'Hank knows this unit')
-  check('...and the new holder is notified', (await call('GET', '/notifications?limit=20', hank)).data.notifications.some((n) => String(n.ticket) === t._id))
+  check('an admin reassigns to anyone on the team', r.status === 200 && tk.assignedTo?.name === toName && ev.fields.includes('assignee') && ev.to === toName && ev.comment === 'Knows this unit', err(r))
+  check('...and the new holder is notified', (await call('GET', '/notifications?limit=20', toToken)).data.notifications.some((n) => String(n.ticket) === t._id))
   r = await override(morgan, { assignTo: ids['jane.foster'], reason: 'x' })
   check('can\'t give it to someone from another team', r.status === 400, err(r))
   check('...or to an auditor', (await override(admin, { assignTo: ids['audrey.auditor'], reason: 'x' })).status === 400)
