@@ -44,3 +44,16 @@ export const reassignTicket = (id, responderId) =>
 // Saved as a comment for the reporter, or a note for the ticket's team
 export const addComment = (id, text) =>
   apiFetch(`/tickets/${id}/comments`, { method: 'POST', body: JSON.stringify({ text }) });
+
+// Overrides (admins, and team leads for their own teams). Every override needs a reason.
+// { canOverride, statuses, people: [{ _id, name, team, admin }], current }
+export const getOverrideOptions = (id) => apiFetch(`/tickets/${id}/override`);
+// body: { reason, status?, assignTo? (user id, or null to unassign) }
+export const overrideTicket = (id, body) =>
+  apiFetch(`/tickets/${id}/override`, { method: 'POST', body: JSON.stringify(body) });
+
+// Closure confirmation (the reporter, while it's Resolved)
+export const confirmFix = (id, rating) =>
+  apiFetch(`/tickets/${id}/confirm`, { method: 'POST', body: JSON.stringify(rating ? { rating } : {}) });
+export const reopenTicket = (id, comment) =>
+  apiFetch(`/tickets/${id}/reopen`, { method: 'POST', body: JSON.stringify({ comment }) });

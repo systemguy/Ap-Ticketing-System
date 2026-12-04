@@ -59,7 +59,7 @@ function dutiesOf(shift) {
 // Rules for people across the whole schedule:
 //   - nobody is primary and secondary on the same shift
 //   - nobody is on call for two teams at once
-//   - nobody is primary on back-to-back shifts (one ends when the next begins)
+//   - nobody is on call (primary or secondary) on back-to-back shifts (one ends when the next begins)
 // shifts: forCheck() objects
 function responderProblems(shifts, now) {
 	const byPerson = new Map()
@@ -75,7 +75,6 @@ function responderProblems(shifts, now) {
 	for (const list of byPerson.values()) {
 		list.sort((a, b) => a.start - b.start || (a.role === 'primary' ? -1 : 1))
 		let prev = null
-		let lastPrimary = null
 		for (const d of list) {
 			if (prev && d.start < prev.end) {
 				if (String(d.team) === String(prev.team)) {
@@ -85,11 +84,10 @@ function responderProblems(shifts, now) {
 					problems.push(`${d.personName} can't be on call for ${prev.teamName} and ${d.teamName} at the same time, ${formatRange(d.start, until)}`)
 				}
 			}
-			if (d.role === 'primary') {
-				if (lastPrimary && +lastPrimary.end === +d.start) {
-					problems.push(`${d.personName} can't be primary on back-to-back shifts (${formatRange(lastPrimary.start, lastPrimary.end)} and ${formatRange(d.start, d.end)}). Give one of them to someone else`)
-				}
-				lastPrimary = d
+			// No rest between two shifts in any role (Sprint 3/4 feedback: no back to back to back)
+			const before = list.find((x) => +x.end === +d.start)
+			if (before) {
+				problems.push(`${d.personName} can't be on call on back-to-back shifts (${formatRange(before.start, before.end)} and ${formatRange(d.start, d.end)}). Give one of them to someone else`)
 			}
 			if (!prev || d.end > prev.end) prev = d
 		}

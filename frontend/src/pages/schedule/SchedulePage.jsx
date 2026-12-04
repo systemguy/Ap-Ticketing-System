@@ -23,9 +23,13 @@ const loadText = (p) => `${p.load} of ${MAX_ACTIVE} open incidents`;
 // One page per team: who's on call now and a week of shifts.
 // Responders see the teams they're on; team leads also see the teams they lead and can
 // add, change or remove shifts for them. Admins see and edit every team.
-export default function SchedulePage() {
-  const { team: teamParam } = useParams();
+// embedded: shown inside the admin console. The console picks the team (team, onTeamChange)
+// instead of the URL, and team tabs are buttons so the page never changes.
+export default function SchedulePage({ embedded = false, team: embeddedTeam = '', onTeamChange }) {
+  const params = useParams();
+  const teamParam = embedded ? embeddedTeam : params.team;
   const navigate = useNavigate();
+  const Wrap = embedded ? 'section' : 'main';
   const { isAdmin, leads, myTeams, loadingUser, logout } = useSession();
 
   const [allTeams, setAllTeams] = useState([]); // [{ _id, name, lead }]
@@ -109,7 +113,14 @@ export default function SchedulePage() {
     );
   }
   // /schedule with no team, or a team this person can't see: go to their first team
-  if (visible.length && !team) return <Navigate to={`/schedule/${encodeURIComponent(visible[0].name)}`} replace />;
+  // No team (or one this person can't see): go to their first team
+  if (visible.length && !team) {
+    if (embedded) {
+      if (onTeamChange) setTimeout(() => onTeamChange(visible[0].name), 0);
+      return <p className="muted">Loading…</p>;
+    }
+    return <Navigate to={`/schedule/${encodeURIComponent(visible[0].name)}`} replace />;
+  }
   if (!team) return <main className="page"><p className="muted">Loading…</p></main>;
 
   const cell = (day, slot) => shifts.find((s) => s.date === day && s.shift === slot);
@@ -124,7 +135,7 @@ export default function SchedulePage() {
   const rangeLabel = `${formatDay(days[0], { month: 'short', day: 'numeric' })} – ${formatDay(days[6], { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   return (
-    <main className="page page-wide schedule">
+    <Wrap className={embedded ? 'schedule console-panel' : 'page page-wide schedule'}>
       <div className="page-head">
         <div>
           <p className="eyebrow">On-call schedule</p>
@@ -144,10 +155,17 @@ export default function SchedulePage() {
       {visible.length > 1 && (
         <nav className="team-tabs" aria-label="Teams">
           {visible.map((t) => (
-            <NavLink key={t.name} to={`/schedule/${encodeURIComponent(t.name)}`}>
-              {t.name}
-              {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
-            </NavLink>
+            embedded ? (
+              <button key={t.name} type="button" className={t.name === team.name ? 'active' : ''} onClick={() => onTeamChange?.(t.name)}>
+                {t.name}
+                {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
+              </button>
+            ) : (
+              <NavLink key={t.name} to={`/schedule/${encodeURIComponent(t.name)}`}>
+                {t.name}
+                {leads.includes(t.name) && <span className="tab-badge">you lead</span>}
+              </NavLink>
+            )
           ))}
         </nav>
       )}
@@ -282,7 +300,7 @@ export default function SchedulePage() {
           }}
         />
       )}
-    </main>
+    </Wrap>
   );
 }
 

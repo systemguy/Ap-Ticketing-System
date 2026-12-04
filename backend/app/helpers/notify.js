@@ -109,13 +109,15 @@ function notifyAssigned(ticket, userId, { how, by, level } = {}) {
 	const ref = ticketRef(ticket)
 	const reason = how === 'escalation'
 		? `It was escalated to you (level ${level}) because nobody acknowledged it in time.`
+		: how === 'reopened'
+			? `${by || 'The reporter'} says it's still not fixed, so it's back with you at a higher priority.`
 		: how === 'lead'
 			? `${by || 'Your team lead'} assigned it to you.`
 			: "It was assigned to you automatically because you're on call."
 	return notify(userId, {
 		ticket,
 		type: 'assigned',
-		title: `${how === 'escalation' ? 'Escalated' : 'Assigned'}: incident ${ref} – ${serviceLabel(ticket.service)}, ${SEVERITY_LABELS[Number(ticket.severity)] ?? ''} severity`,
+		title: `${how === 'escalation' ? 'Escalated' : how === 'reopened' ? 'Reopened' : 'Assigned'}: incident ${ref} – ${serviceLabel(ticket.service)}, ${SEVERITY_LABELS[Number(ticket.severity)] ?? ''} severity`,
 		message: `Incident ${ref} "${ticket.title}" (unit ${ticket.unit}) needs you. ${reason}`,
 		action: ACK_ACTION,
 	})

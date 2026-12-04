@@ -17,6 +17,7 @@ const { whoIsOnCall } = require('../helpers/shifts')
 const { ACTIVE_STATUSES } = require('../helpers/tickets')
 const { NOT_DELETED } = require('../helpers/softDelete')
 const { personProblems, serviceProblems, teamProblems, refusal } = require('../helpers/removal')
+const { buildAnalytics } = require('../helpers/analytics')
 
 const router = express.Router()
 router.use(authMiddleware)
@@ -429,6 +430,18 @@ router.post('/services/:serviceId/restore', async (req, res) => {
 		return res.send({service: {_id: service._id, name: service.name, active: true}})
 	}catch(err){
 		return fail(res, err, 'restore the service')
+	}
+})
+
+// ---------- Analytics (Sprint 5) ----------
+
+// Business numbers for the Analytics tab. Deleted people, services and incidents all still count.
+// See helpers/analytics.js for how each number is worked out.
+router.get('/analytics', async (req, res) => {
+	try{
+		return res.send(await buildAnalytics())
+	}catch(err){
+		return fail(res, err, 'build the analytics')
 	}
 })
 

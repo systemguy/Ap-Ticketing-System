@@ -25,19 +25,8 @@ router.use(authMiddleware)
 router.param('ticketId', (req, res, next, id) =>
 	isValidObjectId(id) ? next() : res.status(404).send({error: 'Ticket not found'}))
 
-// Why nobody can take a ticket right now, in words a team lead can act on (see whoIsOnCall)
-const NO_RESPONDER = {
-	'no-schedule': (team) => `${team} has no on-call schedule yet`,
-	'schedule-ended': (team) => `${team}'s on-call schedule has ended`,
-	'not-covered': (team) => `Nobody is on call for ${team} right now`,
-	'responder-inactive': (team) => `The person on call for ${team} has a deactivated account`,
-	'at-capacity': (team) => `Everyone on call for ${team} already has ${MAX_ACTIVE} open incidents`,
-}
-
-// Timeline note when the secondary got the ticket because the primary was full
-const viaSecondary = (result) => result.role === 'secondary'
-	? `secondary on call (${result.loads.find(l => l.role === 'primary')?.name ?? 'the primary'} already has ${MAX_ACTIVE} open incidents)`
-	: undefined
+const { createIncident, IncidentError, NO_RESPONDER, viaSecondary } = require('../helpers/incidents')
+const Asset = require('../models/asset')
 
 const QUEUE_ORDER = {escalationExhaustedAt: -1, severity: -1, createdAt: 1}
 
@@ -126,65 +115,35 @@ router.get('/', async (req, res)=>{
 
 // Create a ticket. It's assigned to whoever is on call for that service's team, and they get
 // notified. If nobody is on call it stays unassigned, and the timeline says why.
+// assetCode (from a QR code) links it to an asset: the service and location come from the asset.
 router.post('/create', async(req, res)=>{
 	try{
-		const {title, description, service, severity, unit, userComment, type, photo} = req.body
-		const serviceExists = typeof service === 'string' && await Service.findOne({name:service})
-		if(!serviceExists){
-			return res.status(400).json({error:"invalid service"})
-		}
-		// Deleted services (and services of deleted teams) can't get new incidents
-		if(serviceExists.active === false || (serviceExists.teamId && !await Team.exists({name: serviceExists.teamId, ...NOT_DELETED}))){
-			return res.status(400).json({error: `"${service}" is no longer offered. Pick another service.`})
-		}
-		if(!isValidSeverity(severity)){
-			return res.status(400).json({error:"invalid severity"})
-		}
+		const {title, description, unit, userComment, type, photo, assetCode} = req.body
+		let {service, severity} = req.body
 		if(photo !== undefined && photo !== '' && (typeof photo !== 'string' || photo.length > PHOTO_MAX || !PHOTO_FORMAT.test(photo))){
 			return res.status(400).json({error: 'Photo must be a PNG, JPEG, WebP or GIF image under 3 MB'})
 		}
-		const userPosted = req.accountId
-		const createdAt = new Date()
-		const status = "Open"
-		// The first timeline entry records who filed the ticket
-		const events = [{type: 'created', actor: userPosted, createdAt}]
-
-		// Assign to whoever is on call. Picking them and saving the ticket happen under the team's
-		// lock, so a burst of new tickets can't push anyone past MAX_ACTIVE.
-		const team = await ticketTeam({service})
-		let assignee = null
-		let reason = null
-		const save = () => {
-			events.push(assignee
-				? {type: 'auto_assigned', to: assignee.name, comment: reason, createdAt}
-				: {type: 'auto_assigned', comment: reason, createdAt})
-			return Ticket.create({
-				userPosted, title, description, service, unit, severity, type: type || service, status, createdAt, userComment,
-				resolved: false, events, assignedTo: assignee?._id, photo: photo || undefined,
-			})
+		let asset = null
+		if(assetCode !== undefined && assetCode !== ''){
+			asset = typeof assetCode === 'string' ? await Asset.findOne({code: assetCode.trim().toUpperCase()}) : null
+			if(!asset) return res.status(400).json({error: 'That QR code doesn\'t match any asset'})
+			if(asset.active === false) return res.status(400).json({error: `${asset.name} is retired, so it can't get new incidents`})
+			service = asset.service
 		}
-		let ticket
-		if(!team){
-			reason = `No team owns ${service} yet`
-			ticket = await save()
-		}else{
-			ticket = await withTeamLock(team._id, async () => {
-				const result = await onCallAssignee(team._id, createdAt)
-				if(result.responder){
-					assignee = result.responder
-					reason = viaSecondary(result)
-				}else reason = NO_RESPONDER[result.reason](team.name)
-				return save()
-			})
-		}
-		if(assignee) await notifyAssigned(ticket, assignee._id, {how: 'on-call'})
-
+		const {ticket, assignee, team, reason} = await createIncident(req.accountId, {
+			title, description, service, severity, userComment, type, photo,
+			unit: unit || asset?.location,
+			assetId: asset?._id,
+		})
 		const {photo: _photo, ...plain} = ticket.toObject()
 		return res.send({
 			ticket: plain,
 			assignment: assignee ? {to: {_id: assignee._id, name: assignee.name}, team: team.name} : {to: null, team: team?.name ?? null, reason},
 		})
 	}catch(err){
+		if(err instanceof IncidentError){
+			return res.status(400).json({error: err.message})
+		}
 		if(err.name === 'ValidationError'){
 			return res.status(400).json({error: Object.values(err.errors).map(e => e.message)})
 		}

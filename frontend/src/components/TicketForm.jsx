@@ -8,24 +8,26 @@ import { ACCEPTED_IMAGE_TYPES, compressImage } from '../utils/images';
 // onSubmit(payload) should throw an Error with a readable message if saving fails;
 // the form stays filled in so nothing typed is lost.
 // The departments and services come from the backend, so deleted ones aren't offered.
-export default function TicketForm({ initial = null, onSubmit, onCancel, submitLabel }) {
+// prefill: { service, unit } to start a new report with (e.g. from a scanned QR code)
+export default function TicketForm({ initial = null, prefill = null, onSubmit, onCancel, submitLabel }) {
   const editing = Boolean(initial);
   const { byTeam: departmentServices, teams: departments, loaded } = useServices();
-  const initialService = initial ? initial.service || initial.type || '' : '';
+  const seed = initial || prefill;
+  const initialService = seed ? seed.service || seed.type || '' : '';
   // The backend stores only the service, so find its department for the edit form
   const departmentOf = (svc) => teamOf(departmentServices, svc) || departments[0];
   const initialDepartment = initialService ? departmentOf(initialService) : departments[0];
 
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
-  const [unit, setUnit] = useState(initial?.unit || '');
+  const [unit, setUnit] = useState(seed?.unit || '');
   const [department, setDepartment] = useState(initialDepartment);
   const [service, setService] = useState(initialService || departmentServices[initialDepartment]?.[0] || '');
 
   // When the live list arrives, move off a department or service that no longer exists
   useEffect(() => {
     if (!loaded) return;
-    if (editing && initialService) {
+    if (seed && initialService) {
       setDepartment(departmentOf(initialService));
     } else if (!departmentServices[department]?.includes(service)) {
       const team = departmentServices[department] ? department : departments[0];

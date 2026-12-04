@@ -26,6 +26,8 @@ require('./app/controllers/index')(app)
 
 // Escalate tickets nobody has acknowledged (every 30 seconds)
 require('./app/helpers/escalation').startEscalationTimer()
+// Preventive maintenance and the 72-hour auto-close (every minute)
+require('./app/helpers/housekeeping').startHousekeeping()
 // Heartbeat for uptime tracking (every 30 seconds)
 startHeartbeat()
 

@@ -2,7 +2,12 @@
 
 .team-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 0 0 24px; overflow-x: auto; }
 
-.team-tabs a {
+.team-tabs a,
+.team-tabs button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -17,8 +22,9 @@
   white-space: nowrap;
 }
 
-.team-tabs a:hover { color: var(--accent); }
-.team-tabs a.active { color: var(--ink); border-bottom-color: var(--accent); }
+.team-tabs a:hover, .team-tabs button:hover { color: var(--accent); }
+.team-tabs a.active, .team-tabs button.active { color: var(--ink); border-bottom: 2px solid var(--accent); }
+.team-tabs button { border-bottom: 2px solid transparent; }
 
 .tab-badge { font-size: 9px; letter-spacing: 0.1em; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent); }
 

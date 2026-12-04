@@ -682,3 +682,16 @@ tr.row-final td:first-child { box-shadow: inset 6px 0 0 var(--danger); }
   .audit-filter legend { float: none; width: 100%; }
   .audit-range { padding-left: 0; }
 }
+
+/* Override (admins and team leads) */
+.override-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0 20px; flex-wrap: wrap; }
+.override-form { display: flex; flex-direction: column; gap: 6px; }
+.override-form label { font-weight: 600; margin-top: 8px; }
+.override-form select, .override-form textarea { width: 100%; }
+
+/* Closure confirmation (reporter) */
+.confirm-fix { margin: 16px 0 24px; }
+.confirm-fix h2 { margin-top: 0; }
+.stars { display: flex; align-items: center; gap: 4px; margin: 8px 0; }
+.star { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: var(--line-strong, #ccc); padding: 0 2px; }
+.star.on { color: var(--accent); }
