@@ -35,9 +35,13 @@ function monthBounds(now = new Date()) {
 }
 
 // When a ticket first reached a status, from its timeline (or the date field for older tickets)
+// Overrides never count: a forced status isn't real work. The date field is only a fallback for
+// old tickets that have no timeline at all (an override also sets those fields).
 function firstReached(ticket, status, field) {
-	const e = (ticket.events || []).find((x) => x.type === 'status_change' && x.to === status)
-	return e?.createdAt ?? ticket[field] ?? null
+	const events = ticket.events || []
+	const e = events.find((x) => x.type === 'status_change' && x.to === status)
+	if (e) return e.createdAt
+	return events.length ? null : ticket[field] ?? null
 }
 
 // One summary of time-to-acknowledge and time-to-resolve for a group of tickets
@@ -62,7 +66,7 @@ async function buildAnalytics(now = new Date()) {
 
 	const [tickets, userCounts, services] = await Promise.all([
 		// Every incident ever filed, deleted ones too. Only the fields we need.
-		Ticket.find({}).select('service severity status createdAt acknowledgedAt resolvedAt assignedTo active events.type events.to events.level events.actor events.skipped events.createdAt').lean(),
+		Ticket.find({}).select('service severity status createdAt acknowledgedAt resolvedAt assignedTo active events.type events.to events.level events.actor events.skipped events.fields events.createdAt').lean(),
 		Promise.all([
 			User.countDocuments({}),
 			User.countDocuments({ active: false }),
@@ -119,6 +123,24 @@ async function buildAnalytics(now = new Date()) {
 	// ---- Severity this month ----
 	const severity = [1, 2, 3, 4].map((level) => ({ level, count: thisMonth.filter((t) => Number(t.severity) === level).length }))
 
+	// ---- Overrides (admins and team leads skipping the normal rules) ----
+	// Counted on their own and left out of the mean times above, so forced closes don't look like work.
+	const overrideCounts = () => ({ total: 0, statusChanges: 0, reassignments: 0, forcedCloses: 0, incidents: new Set() })
+	const overrides = { allTime: overrideCounts(), thisMonth: overrideCounts() }
+	for (const t of tickets) {
+		for (const e of t.events || []) {
+			if (e.type !== 'override') continue
+			for (const bucket of inMonth(e.createdAt) ? [overrides.allTime, overrides.thisMonth] : [overrides.allTime]) {
+				bucket.total++
+				if (e.fields?.includes('status')) bucket.statusChanges++
+				if (e.fields?.includes('assignee')) bucket.reassignments++
+				if (e.to === 'Closed') bucket.forcedCloses++
+				bucket.incidents.add(String(t._id))
+			}
+		}
+	}
+	const overrideSummary = (b) => ({ ...b, incidents: b.incidents.size })
+
 	// ---- Escalations ----
 	const tiers = new Map() // "1", "2", ..., "final" -> { allTime, thisMonth }
 	const escalatedTickets = { allTime: new Set(), thisMonth: new Set() }
@@ -162,6 +184,7 @@ async function buildAnalytics(now = new Date()) {
 		topServices,
 		topResponders,
 		severityThisMonth: severity,
+		overrides: { allTime: overrideSummary(overrides.allTime), thisMonth: overrideSummary(overrides.thisMonth) },
 		escalations: {
 			allTime,
 			thisMonth: monthCount,
