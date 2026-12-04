@@ -81,6 +81,20 @@ a:hover { color: var(--accent); }
 
 .navbar .links { display: flex; align-items: center; gap: 28px; }
 
+/* Admins and leads see up to 11 links (Sprint 5 added Equipment and Maintenance): tighten them on
+   medium screens, and let them wrap onto a second line rather than push the page sideways */
+@media (min-width: 901px) {
+  .navbar .links { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+}
+@media (min-width: 901px) and (max-width: 1520px) {
+  .navbar { padding: 16px 20px; gap: 16px; }
+  .navbar .logo { font-size: 21px; letter-spacing: 0.02em; }
+  .navbar .links { gap: 11px; }
+  .navbar .links a,
+  .navbar .links .nav-button { font-size: 11px; letter-spacing: 0.04em; }
+  .nav-avatar img { width: 32px; height: 32px; }
+}
+
 .navbar .links a,
 .navbar .links .nav-button {
   color: var(--text-soft);
@@ -535,6 +549,9 @@ th {
   width: 100%;
   padding: 32px;
   box-shadow: 0 20px 60px rgba(28, 28, 28, 0.2);
+  /* Tall dialogs (e.g. the maintenance schedule form) scroll instead of running off the screen */
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
 }
 
 .modal h3 { margin-top: 0; font-size: 26px; }
@@ -598,6 +615,7 @@ th {
 .notif-type-final { background: var(--danger); color: #fff; border-color: var(--danger); }
 .notif-type-assigned { background: var(--accent-soft); }
 .notif-type-resolved, .notif-type-acknowledged { background: var(--success-soft); color: var(--success); }
+.notif-type-reopened { border-color: #c9826f; color: #9a3a2a; }
 
 /* Incidents that went through every escalation level: impossible to miss */
 .final-banner {
@@ -682,3 +700,24 @@ tr.row-final td:first-child { box-shadow: inset 6px 0 0 var(--danger); }
   .audit-filter legend { float: none; width: 100%; }
   .audit-range { padding-left: 0; }
 }
+
+/* ---- Sprint 5 shared bits ---- */
+
+/* Hidden on screen, still read by screen readers */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Star rating (components/StarRating.jsx) */
+.stars { display: inline-flex; align-items: center; gap: 2px; border: 0; padding: 0; margin: 0; }
+.star { color: var(--line-strong); line-height: 1; }
+.star-on { color: var(--accent); }
+.stars-md .star { font-size: 20px; }
+.stars-lg .star { font-size: 32px; }
+.stars-input .star { cursor: pointer; padding: 0 2px; }
+.stars-input .star:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.stars-word { margin-left: 10px; font-size: 13px; color: var(--muted); min-width: 8ch; }
+
+/* Small labels on incidents: preventive maintenance, asset, reopened */
+.tag.tag-action { background: var(--accent-soft); border-color: var(--accent); color: #7a5b1d; }
+.tag.tag-preventive { border-color: #6f8a99; color: #3d5a6b; }
+.tag.tag-safety { border-color: var(--danger); color: var(--danger); }
+.tag.tag-reopened { border-color: #c9826f; color: #9a3a2a; }

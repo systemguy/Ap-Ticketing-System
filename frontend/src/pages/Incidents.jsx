@@ -237,6 +237,10 @@ function TeamQueue() {
                       {rel.filed && <span className="tag">Filed by you</span>}
                       {rel.team && <span className="tag tag-team">{myTeams.length > 1 || isAdmin ? rel.teamName || 'Your team' : 'Your team'}</span>}
                       {rel.filed && !rel.team && <span className="tag tag-muted">Handled by another team</span>}
+                      {incident.scheduleId && <span className="tag tag-preventive">Preventive</span>}
+                      {incident.scheduleId && incident.safetyCritical && <span className="tag tag-safety">Safety-critical</span>}
+                      {incident.reopenCount > 0 && incident.status === 'Open' && <span className="tag tag-reopened">Reopened by reporter</span>}
+                      {incident.status === 'Resolved' && <span className="tag tag-muted">Waiting for reporter</span>}
                     </div>
                   </td>
                   <td>{incident.service || incident.type}</td>

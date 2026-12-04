@@ -144,9 +144,23 @@ function notifyReporter(ticket, reporterId, kind, byName) {
 		title: acknowledged ? `Your incident ${ref} was acknowledged` : `Your incident ${ref} was resolved`,
 		message: acknowledged
 			? `${byName || 'A solver'} acknowledged "${ticket.title}" and is taking responsibility for it.`
-			: `"${ticket.title}" was marked resolved${byName ? ` by ${byName}` : ''}. If the problem is still there, comment on the incident so the team can reopen it.`,
-		action: acknowledged ? 'No action needed. We will email you again when it is resolved.' : 'No action needed unless the problem is still there.',
+			: `"${ticket.title}" was marked resolved${byName ? ` by ${byName}` : ''}. Please check that it's really fixed.`,
+		action: acknowledged
+			? 'No action needed. We will email you again when it is resolved.'
+			: 'Open the incident and press "It\'s fixed" (you can rate the work) or "Still a problem" to send it back. With no answer in 72 hours it closes automatically.',
 	})
 }
 
-module.exports = { notify, notifyAssigned, notifyFinal, notifyReporter, ticketRef, SEVERITY_LABELS }
+// Sprint 5: the reporter says the fix didn't work, so it goes back to the technician
+function notifyReopened(ticket, technicianId, reporterName, reason) {
+	const ref = ticketRef(ticket)
+	return notify(technicianId, {
+		ticket,
+		type: 'reopened',
+		title: `Reopened: incident ${ref} – the reporter says it isn't fixed`,
+		message: `${reporterName || 'The reporter'} reopened "${ticket.title}" (unit ${ticket.unit}), which you resolved. It's back with you at ${SEVERITY_LABELS[Number(ticket.severity)] ?? ''} severity. Their reason: ${reason}`,
+		action: ACK_ACTION,
+	})
+}
+
+module.exports = { notify, notifyAssigned, notifyReopened, notifyFinal, notifyReporter, ticketRef, SEVERITY_LABELS }

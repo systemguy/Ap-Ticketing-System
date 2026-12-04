@@ -10,7 +10,11 @@ const {
 	isTicketOwner, isValidSeverity, ticketAccess, teamsLedBy, ticketTeam,
 } = require('../helpers/tickets')
 const { onCallAssignee, withTeamLock, MAX_ACTIVE } = require('../helpers/shifts')
-const { notifyAssigned, notifyReporter } = require('../helpers/notify')
+const { notifyAssigned, notifyReporter, notifyReopened } = require('../helpers/notify')
+const Asset = require('../models/asset')
+const {
+	AUTO_CLOSE_HOURS, REASON_MIN, ratingProblem, canConfirmOrReopen, autoCloseAt, raisedSeverity, lastResolver,
+} = require('../helpers/closure')
 const { NOT_DELETED } = require('../helpers/softDelete')
 const { centralMoment, addDays } = require('../helpers/time')
 
@@ -128,7 +132,18 @@ router.get('/', async (req, res)=>{
 // notified. If nobody is on call it stays unassigned, and the timeline says why.
 router.post('/create', async(req, res)=>{
 	try{
-		const {title, description, service, severity, unit, userComment, type, photo} = req.body
+		const {title, description, service, severity, unit, userComment, type, photo, assetId} = req.body
+		// Filed by scanning an asset's QR code (Sprint 5). A retired or unknown asset files nothing.
+		let asset = null
+		if(assetId !== undefined && assetId !== null && assetId !== ''){
+			asset = isValidObjectId(assetId) ? await Asset.findById(assetId) : null
+			if(!asset){
+				return res.status(400).json({error: 'That equipment code is not valid'})
+			}
+			if(asset.active === false){
+				return res.status(400).json({error: `${asset.name} has been retired, so new incidents can't be filed for it. Report the problem without the code.`})
+			}
+		}
 		const serviceExists = typeof service === 'string' && await Service.findOne({name:service})
 		if(!serviceExists){
 			return res.status(400).json({error:"invalid service"})
@@ -160,7 +175,7 @@ router.post('/create', async(req, res)=>{
 				: {type: 'auto_assigned', comment: reason, createdAt})
 			return Ticket.create({
 				userPosted, title, description, service, unit, severity, type: type || service, status, createdAt, userComment,
-				resolved: false, events, assignedTo: assignee?._id, photo: photo || undefined,
+				resolved: false, events, assignedTo: assignee?._id, photo: photo || undefined, assetId: asset?._id,
 			})
 		}
 		let ticket
@@ -315,6 +330,11 @@ router.put('/update/:ticketId', async(req, res) =>{
 			const owner = holder ? await user.findById(holder).select('name') : null
 			return res.status(403).send({error: `${owner?.name ?? 'Someone else'} has this ticket. Only they, the team lead or an admin can change its status.`})
 		}
+		// Sprint 5: a Resolved ticket waits for its reporter to confirm or reopen it (or closes itself
+		// after 72 hours). Only the team lead or an admin can move it on their behalf.
+		if(from === 'Resolved' && !access.lead && !access.admin){
+			return res.status(409).send({error: `This ticket is waiting for the reporter to confirm the fix. It closes on its own ${AUTO_CLOSE_HOURS} hours after it was resolved, or the reporter can reopen it.`})
+		}
 		const allowed = NEXT_STATUSES[from] || []
 		const to = req.body?.status ?? allowed[0]
 		if(typeof to !== 'string' || !allowed.includes(to)){
@@ -378,6 +398,8 @@ router.get('/:ticketId', async(req, res) =>{
 			.populate('assignedTo', 'name email')
 			.populate('events.actor', 'name')
 			.populate('deletedBy', 'name')
+			.populate('assetId', 'name code kind location active')
+			.populate('scheduleId', 'title every unit safetyCritical active')
 		if(!ticket){
 			return res.status(404).send({error: 'Ticket not found'})
 		}
@@ -435,8 +457,18 @@ router.get('/:ticketId', async(req, res) =>{
 			isLead: lead || admin,
 			// After it's acknowledged, only whoever has it (or the lead or an admin) moves it along
 			nextStatuses: staff && (data.status === 'Open' || lead || admin || String(data.assignedTo?._id ?? '') === String(req.accountId))
+				&& !(data.status === 'Resolved' && !lead && !admin)
 				? NEXT_STATUSES[data.status] || [] : [],
 			assignment,
+			// Sprint 5: closure confirmation. The reporter confirms or reopens a Resolved ticket;
+			// either way they can rate it, and change the rating later.
+			closure: {
+				waitingForReporter: data.status === 'Resolved' && live,
+				autoCloseAt: live ? autoCloseAt(data) : null,
+				canConfirm: owner && live && data.status === 'Resolved',
+				canRate: owner && live && ['Resolved', 'Closed'].includes(data.status),
+				reopenMin: REASON_MIN,
+			},
 		})
 	}catch(err){
 		console.log(err)
@@ -554,6 +586,160 @@ router.put('/:ticketId/assign', async(req, res) =>{
 	}catch(err){
 		console.log(err)
 		res.status(500).json({error: 'Failed to reassign the ticket'})
+	}
+})
+
+// ---------- Sprint 5: closure confirmation and rating ----------
+
+// Loads a ticket the logged-in user filed, or sends the error and returns null
+async function reporterTicket(req, res){
+	const ticket = await Ticket.findById(req.params.ticketId)
+	if(!ticket || ticket.active === false){
+		res.status(404).send({error: 'Ticket not found'})
+		return null
+	}
+	if(!isTicketOwner(req.accountId, ticket)){
+		res.status(403).send({error: 'Only the person who reported this incident can confirm, reopen or rate it'})
+		return null
+	}
+	return ticket
+}
+
+// Reads an optional rating from the body: undefined, or a whole number 1-5. Sends 400 if bad.
+function ratingFrom(req, res){
+	const value = req.body?.rating
+	if(value === undefined || value === null || value === '') return {rating: undefined}
+	const problem = ratingProblem(value)
+	if(problem){
+		res.status(400).send({error: problem})
+		return null
+	}
+	return {rating: value}
+}
+
+// The reporter says it's fixed: Resolved -> Closed. Body: { rating? } (1-5)
+router.post('/:ticketId/confirm', async(req, res) =>{
+	try{
+		const ticket = await reporterTicket(req, res)
+		if(!ticket) return
+		const r = ratingFrom(req, res)
+		if(!r) return
+		if(!canConfirmOrReopen(ticket)){
+			return res.status(409).send({error: `Only a Resolved incident can be confirmed. This one is ${ticket.status}.`})
+		}
+		const now = new Date()
+		const set = {status: 'Closed', closedAt: now, confirmedAt: now, resolved: true}
+		const events = [{type: 'confirmed', actor: req.accountId, from: 'Resolved', to: 'Closed', createdAt: now}]
+		if(r.rating !== undefined){
+			Object.assign(set, {rating: r.rating, ratedAt: now})
+			events.push({type: 'rated', actor: req.accountId, rating: r.rating, createdAt: now})
+		}
+		const updated = await Ticket.findOneAndUpdate(
+			{_id: ticket._id, status: 'Resolved'},
+			{$set: set, $push: {events: {$each: events}}},
+			{returnDocument: 'after', runValidators: true})
+		if(!updated){
+			return res.status(409).send({error: 'This incident just changed. Reload to see where it is.'})
+		}
+		return res.send({message: r.rating ? `Thanks! Closed with a ${r.rating}-star rating` : 'Thanks! The incident is closed', ticket: updated})
+	}catch(err){
+		console.log(err)
+		res.status(500).json({error: 'Failed to confirm the fix'})
+	}
+})
+
+// The reporter says it isn't fixed: Resolved -> Open, back to the technician who resolved it, one
+// severity level higher, escalation starting again. Body: { reason } (at least 10 characters)
+router.post('/:ticketId/reopen', async(req, res) =>{
+	try{
+		const ticket = await reporterTicket(req, res)
+		if(!ticket) return
+		const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
+		if(reason.length < REASON_MIN){
+			return res.status(400).send({error: `Tell the technician what's still wrong (at least ${REASON_MIN} characters)`})
+		}
+		if(reason.length > 1000){
+			return res.status(400).send({error: 'The reason must be 1000 characters or fewer'})
+		}
+		if(!canConfirmOrReopen(ticket)){
+			return res.status(409).send({error: `Only a Resolved incident can be reopened this way. This one is ${ticket.status}.`})
+		}
+		const now = new Date()
+		const me = await user.findById(req.accountId).select('name')
+		// Back to whoever resolved it, if their account is still active. Otherwise to whoever is on
+		// call now, like a new ticket.
+		const resolverId = lastResolver(ticket)
+		const resolver = resolverId ? await user.findById(resolverId).select('name active') : null
+		const team = await ticketTeam(ticket)
+		const severity = raisedSeverity(ticket.severity)
+		const run = async () => {
+			let target = resolver && resolver.active !== false ? resolver : null
+			let assignNote = null
+			if(!target && team){
+				const result = await onCallAssignee(team._id, now)
+				target = result.responder
+				assignNote = target ? viaSecondary(result) : NO_RESPONDER[result.reason](team.name)
+			}
+			const previous = ticket.assignedTo ? String(ticket.assignedTo) : null
+			const events = [{type: 'reopened', actor: req.accountId, from: 'Resolved', to: 'Open', comment: reason, createdAt: now}]
+			if(String(target?._id ?? '') !== String(previous ?? '')){
+				const prev = previous ? await user.findById(previous).select('name') : null
+				events.push(target
+					? {type: 'auto_assigned', to: target.name, comment: assignNote ?? undefined, createdAt: now}
+					: {type: 'auto_assigned', from: prev?.name, comment: assignNote ?? 'nobody could take it', createdAt: now})
+			}
+			const set = {status: 'Open', resolved: false, severity, escalationLevel: 0, escalationClockAt: now}
+			const unset = {escalationExhaustedAt: 1}
+			if(target) set.assignedTo = target._id
+			else unset.assignedTo = 1
+			const updated = await Ticket.findOneAndUpdate(
+				{_id: ticket._id, status: 'Resolved'},
+				{$set: set, $unset: unset, $inc: {reopenCount: 1}, $push: {events: {$each: events}}},
+				{returnDocument: 'after'})
+			return {updated, target}
+		}
+		const {updated, target} = team ? await withTeamLock(team._id, run) : await run()
+		if(!updated){
+			return res.status(409).send({error: 'This incident just changed. Reload to see where it is.'})
+		}
+		if(target) await notifyReopened(updated, target._id, me?.name, reason)
+		return res.send({
+			message: target
+				? `Reopened and sent back to ${target.name} at ${['', 'Low', 'Moderate', 'High', 'Critical'][severity]} severity`
+				: 'Reopened. Nobody is on call right now, so it will wait in the team queue',
+			ticket: updated,
+		})
+	}catch(err){
+		console.log(err)
+		res.status(500).json({error: 'Failed to reopen the incident'})
+	}
+})
+
+// The reporter rates (or re-rates) the fix on a Resolved or Closed incident. Body: { rating } (1-5)
+router.put('/:ticketId/rating', async(req, res) =>{
+	try{
+		const ticket = await reporterTicket(req, res)
+		if(!ticket) return
+		const r = ratingFrom(req, res)
+		if(!r) return
+		if(r.rating === undefined){
+			return res.status(400).send({error: 'Rating must be a whole number from 1 to 5'})
+		}
+		if(!['Resolved', 'Closed'].includes(ticket.status)){
+			return res.status(409).send({error: 'You can rate an incident once it has been resolved'})
+		}
+		const now = new Date()
+		const updated = await Ticket.findOneAndUpdate(
+			{_id: ticket._id, status: {$in: ['Resolved', 'Closed']}},
+			{$set: {rating: r.rating, ratedAt: now}, $push: {events: {type: 'rated', actor: req.accountId, rating: r.rating, createdAt: now}}},
+			{returnDocument: 'after', runValidators: true})
+		if(!updated){
+			return res.status(409).send({error: 'This incident just changed. Reload to see where it is.'})
+		}
+		return res.send({message: `Rated ${r.rating} out of 5`, rating: r.rating})
+	}catch(err){
+		console.log(err)
+		res.status(500).json({error: 'Failed to save the rating'})
 	}
 })
 

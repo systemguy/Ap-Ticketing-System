@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { reportTiming } from '../api/metrics';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE, TOKEN_KEY } from '../api/client';
 import { homePathFor, useSession } from '../context/SessionContext';
 import { ACCEPTED_IMAGE_TYPES } from '../utils/images';
@@ -17,6 +17,11 @@ function Auth() {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Where to go after logging in, e.g. a scanned QR code (Sprint 5). Only paths on this site.
+  const from = location.state?.from;
+  const returnTo = from?.pathname && from.pathname.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login'
+    ? `${from.pathname}${from.search || ''}` : null;
   const { refresh } = useSession();
 
   // Free the preview URL when the picture changes or the page closes
@@ -82,8 +87,9 @@ function Auth() {
       if (data.token) localStorage.setItem(TOKEN_KEY, data.token); // Save Bearer token
       if (isLogin && data.token) reportTiming('login', waited); // for the Performance page
       refresh(); // tell the navbar and route guards who is logged in
-      // Staff go to their team queue, residents to their own incidents
-      navigate(homePathFor(data.token), { replace: true });
+      // Back to where they were headed (e.g. a scanned QR code); otherwise staff go to their team
+      // queue and residents to their own incidents
+      navigate(returnTo || homePathFor(data.token), { replace: true });
     } catch (err) {
       console.error(err);
       setMessage('Could not connect to the server');

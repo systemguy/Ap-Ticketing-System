@@ -44,7 +44,11 @@ function IncidentColumn({ id, title, incidents, emptyText, userId, dateLabel, da
                     <span>{dateLabel} {formatDate(dateOf(i))}</span>
                   </span>
                   <span className="tag-row">
+                    {filed && i.status === 'Resolved' && <span className="tag tag-action">Confirm the fix</span>}
+                    {filed && i.status === 'Closed' && !i.rating && <span className="tag tag-muted">Not rated yet</span>}
                     {filed && <span className="tag">Filed by you</span>}
+                    {i.scheduleId && <span className="tag tag-preventive">Preventive</span>}
+                    {i.reopenCount > 0 && <span className="tag tag-reopened">Reopened {i.reopenCount}×</span>}
                     {assigned && <span className="tag tag-team">Assigned to you</span>}
                   </span>
                 </Link>

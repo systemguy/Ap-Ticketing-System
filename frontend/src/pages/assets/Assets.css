@@ -1,0 +1,50 @@
+/* Sprint 5: QR codes for assets */
+
+.qr { display: inline-block; line-height: 0; background: #fff; }
+.qr svg { width: 100%; height: 100%; }
+.qr-cell { width: 64px; vertical-align: middle; }
+.asset-sub { font-size: 12px; margin-top: 2px; }
+.asset-open { font-size: 12px; color: var(--danger); }
+.assets td.num, .assets th.num { text-align: right; }
+.asset-add { margin-bottom: 24px; }
+.asset-add h2 { margin-top: 0; }
+
+/* Report form banner after scanning */
+.asset-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 0 0 20px; padding: 16px 20px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
+.asset-banner .eyebrow { margin: 0; }
+.asset-banner-name { margin: 2px 0 0; font-family: var(--serif); font-size: 24px; color: var(--ink); line-height: 1.2; }
+.asset-banner-where { margin: 0; font-size: 14px; }
+.scan-error { margin: 0 0 20px; padding: 16px 20px; background: #fbe9e4; border-left: 3px solid var(--danger); color: var(--danger-dark); line-height: 1.6; }
+.scan-error .btn { margin-top: 12px; }
+
+/* One asset */
+.asset-head { display: flex; justify-content: space-between; gap: 32px; flex-wrap: wrap; margin: 8px 0 32px; }
+.asset-head-text { flex: 1; min-width: 280px; }
+.asset-head h1 { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.asset-notes { font-size: 14px; }
+.asset-qr { margin: 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); text-align: center; align-self: flex-start; }
+.asset-qr figcaption { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.asset-qr .btn { margin: 0; }
+.asset-stats { margin-top: 12px; }
+.asset-stat-small { font-size: 32px; }
+.asset-verdict { margin: -8px 0 0; padding: 12px 16px; font-size: 15px; border-left: 3px solid var(--success); background: var(--success-soft); }
+.asset-verdict-warn { border-left-color: var(--danger); background: #fbe9e4; }
+.asset-schedules { margin: 0; padding-left: 20px; line-height: 2; }
+.asset-schedules .tag { margin-left: 8px; }
+
+/* Printable label sheet */
+.label-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 24px; }
+.label { display: flex; gap: 14px; align-items: center; padding: 14px; background: #fff; border: 1px dashed var(--line-strong); break-inside: avoid; page-break-inside: avoid; }
+.label-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.label-cta { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.label-name { font-family: var(--serif); font-size: 22px; line-height: 1.1; color: var(--ink); }
+.label-where { font-size: 13px; color: var(--text-soft); }
+.label-code { font-family: ui-monospace, Menlo, monospace; font-size: 14px; letter-spacing: 0.15em; margin-top: 4px; }
+
+@media print {
+  .navbar, .no-print { display: none !important; }
+  body, .app-shell { background: #fff; }
+  .labels-page { padding: 0; max-width: none; }
+  .label-sheet { grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 0; }
+  .label { border-color: #999; }
+}

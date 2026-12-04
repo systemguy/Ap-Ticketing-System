@@ -57,13 +57,16 @@ function NavBar() {
       </button>
 
       <nav id="main-nav" className={`links ${open ? 'links-open' : ''}`} aria-label="Main">
-        <NavLink to="/" end>Home</NavLink>
+        {/* The logo already goes home; logged-in staff need the room for their own links */}
+        {!loggedIn && <NavLink to="/" end>Home</NavLink>}
         <NavLink to="/services">Services</NavLink>
         {loggedIn && <NavLink to="/tickets/new">Report an Issue</NavLink>}
         {canSeeQueue && <NavLink to="/incidents">Team Queue</NavLink>}
         {!canSeeQueue && isAuditor && <NavLink to="/incidents">All Incidents</NavLink>}
         {canSeeQueue && <NavLink to="/schedule">Schedule</NavLink>}
         {canSeeQueue && <NavLink to="/escalation">Escalation</NavLink>}
+        {(canSeeQueue || isAuditor) && <NavLink to="/assets">Equipment</NavLink>}
+        {(isAdmin || isLead || isAuditor) && <NavLink to="/maintenance">Maintenance</NavLink>}
         {(isAdmin || isLead) && <NavLink to="/performance">Performance</NavLink>}
         {isAdmin && <NavLink to="/admin">Admin</NavLink>}
         {loggedIn ? (

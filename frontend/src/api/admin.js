@@ -35,3 +35,7 @@ export const moveService = (serviceId, team) =>
   apiFetch(`/admin/services/${serviceId}`, { method: 'PATCH', body: JSON.stringify({ team: team || null }) });
 export const deleteService = (serviceId) => apiFetch(`/admin/services/${serviceId}`, { method: 'DELETE' });
 export const restoreService = (serviceId) => apiFetch(`/admin/services/${serviceId}/restore`, { method: 'POST' });
+
+// Analytics tab (Sprint 5): users, incidents, response times, top services and responders,
+// severity and escalations. Deleted people, services and incidents still count.
+export const getAnalytics = () => apiFetch('/admin/analytics');

@@ -40,7 +40,7 @@ function classify(method, path, body) {
 	if (method === 'POST' && (path === '/login' || path === '/login/')) return 'login'
 	if (method === 'POST' && path === '/tickets/create') return 'submit'
 	if (method === 'PUT' && path === '/tickets/update/:ticketId' && body?.status === 'Resolved') return 'resolve'
-	if (method === 'GET' && path === '/metrics/summary') return 'analytics'
+	if (method === 'GET' && (path === '/metrics/summary' || path === '/admin/analytics')) return 'analytics'
 	return 'other'
 }
 

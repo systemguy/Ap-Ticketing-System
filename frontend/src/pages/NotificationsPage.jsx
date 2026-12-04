@@ -11,6 +11,7 @@ const TYPE_LABELS = {
   final: 'Final escalation',
   acknowledged: 'Acknowledged',
   resolved: 'Resolved',
+  reopened: 'Reopened by the reporter',
 };
 
 const EMAIL_LABELS = {

@@ -214,3 +214,14 @@
 .pf-assign-line { margin: 0; color: var(--text); }
 .pf-assign-line b { font-weight: 500; color: var(--ink); }
 .pf-assign-note { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+
+/* Sprint 5: closure confirmation and rating */
+.pf-closure { margin: 0 0 32px; padding: 24px 28px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); box-shadow: var(--shadow); }
+.pf-closure-done { border-top-color: var(--line-strong); }
+.pf-closure-title { margin: 0 0 8px; font-size: 26px; }
+.pf-closure-text { margin: 0 0 16px; }
+.pf-closure-rate { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 8px 0 16px; }
+.pf-closure-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.pf-closure-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.pf-closure-actions .btn { margin: 0; }
+.pf-event-reopened .pf-event-comment { border-left-color: var(--danger); }

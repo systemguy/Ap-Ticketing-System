@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { addComment, changeStatus, getTicket, reassignTicket } from '../api/tickets';
+import { addComment, changeStatus, confirmFix, getTicket, rateIncident, reassignTicket, reopenIncident } from '../api/tickets';
 import { timed } from '../api/metrics';
 import { useSession } from '../context/SessionContext';
 import Modal from '../components/Modal';
+import StarRating from '../components/StarRating';
 import { severityOf } from '../data/severity';
 import { formatTime } from '../data/shifts';
 import { formatDate, formatStatus, nameOf } from '../utils/incidents';
@@ -30,8 +31,8 @@ const CONFIRM = {
     confirm: 'Mark resolved',
   },
   Closed: {
-    title: 'Close this ticket?',
-    body: 'Closing ends work on this ticket. To change it after this, someone will have to reopen it with a reason.',
+    title: 'Close this ticket for the reporter?',
+    body: "Normally the reporter confirms the fix, or it closes on its own 72 hours after it was resolved. Close it now only if the reporter can't answer (for example, their account was deleted).",
     confirm: 'Close ticket',
   },
   Open: {
@@ -80,6 +81,18 @@ function describe(event) {
     }
     case 'deleted':
       return `${actor} deleted this incident. It no longer shows in any list, but it stays in the history.`;
+    // Sprint 5: closure confirmation
+    case 'confirmed':
+      return `${actor} confirmed the fix, so the incident is closed`;
+    case 'reopened':
+      return `${actor} said it isn't fixed and reopened it. It went back to the technician at a higher severity.`;
+    case 'rated':
+      return `${actor} rated the fix ${event.rating} out of 5`;
+    case 'auto_closed':
+      return 'Closed automatically: nobody confirmed or reopened it within 72 hours of being resolved';
+    // Sprint 5: filed by a preventive maintenance schedule
+    case 'scheduled':
+      return `Filed automatically by the preventive maintenance schedule. ${event.comment || ''}`.trim();
     case 'final_escalation': {
       const from = nameOf(event.from);
       return `FINAL ESCALATION: nobody acknowledged it through every level of the policy${from ? `, so it was taken from ${from}` : ''}. It is now unassigned and pinned to the top of the team queue; the team lead and admins were notified.`;
@@ -163,6 +176,90 @@ function ConfirmStatusDialog({ status, busy, onCancel, onConfirm }) {
   );
 }
 
+// Sprint 5: the reporter confirms the fix (with an optional 1-5 rating) or says it's still a
+// problem, which sends it back to the technician at a higher severity. Once it's closed they can
+// still rate it, or change their rating.
+function ClosurePanel({ ticket, closure, busy, onConfirm, onReopen, onRate }) {
+  const [rating, setRating] = useState(0);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState('');
+  const min = closure.reopenMin || REASON_MIN;
+  const resolver = nameOf(ticket.assignedTo);
+  const autoClose = closure.autoCloseAt ? formatDate(closure.autoCloseAt) : null;
+
+  if (closure.canConfirm) {
+    return (
+      <section className="pf-closure" aria-labelledby="closure-heading">
+        <h2 id="closure-heading" className="pf-closure-title">Is it fixed?</h2>
+        <p className="pf-closure-text">
+          {resolver ? <><b>{resolver}</b> marked this resolved.</> : 'This was marked resolved.'} Please check that the problem is
+          really gone. {autoClose && <>If you don't answer, it closes automatically on <b>{autoClose}</b>.</>}
+        </p>
+        <div className="pf-closure-rate">
+          <span className="pf-closure-label">Rate the fix</span>
+          <StarRating value={rating} onChange={setRating} label="Rate the fix (optional)" size="lg" />
+        </div>
+        <div className="pf-closure-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => onConfirm(rating || undefined)}>
+            {busy ? 'Saving…' : rating ? `Yes, it's fixed · ${rating}★` : "Yes, it's fixed"}
+          </button>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setReopening(true)}>
+            Still a problem…
+          </button>
+        </div>
+
+        {reopening && (
+          <Modal title="Send it back?" onClose={() => setReopening(false)} busy={busy}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (reason.trim().length >= min) onReopen(reason.trim());
+              }}
+            >
+              <p>
+                It goes back to {resolver ? <b>{resolver}</b> : 'the technician who fixed it'} at a higher severity, and
+                the escalation policy starts again if nobody picks it up.
+              </p>
+              <div className="form-group">
+                <label htmlFor="reopen-why">What's still wrong?</label>
+                <textarea
+                  id="reopen-why"
+                  rows={3}
+                  maxLength={COMMENT_MAX}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="e.g. The sink started leaking again this morning"
+                  autoFocus
+                />
+                <p className="field-hint">At least {min} characters. The technician sees this.</p>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-outline" onClick={() => setReopening(false)} disabled={busy}>Cancel</button>
+                <button type="submit" className="btn btn-danger" disabled={busy || reason.trim().length < min}>
+                  {busy ? 'Sending…' : 'Reopen incident'}
+                </button>
+              </div>
+            </form>
+          </Modal>
+        )}
+      </section>
+    );
+  }
+
+  if (closure.canRate) {
+    return (
+      <section className="pf-closure pf-closure-done" aria-labelledby="closure-heading">
+        <h2 id="closure-heading" className="pf-closure-title">{ticket.rating ? 'Your rating' : 'How was the fix?'}</h2>
+        <div className="pf-closure-rate">
+          <StarRating value={ticket.rating || 0} onChange={(n) => !busy && onRate(n)} label="Rate the fix" size="lg" />
+        </div>
+        <p className="field-hint">{ticket.rating ? 'You can change it any time.' : 'Optional. Managers use ratings to see the quality of the work.'}</p>
+      </section>
+    );
+  }
+  return null;
+}
+
 export default function IncidentTimelinePage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -244,6 +341,21 @@ export default function IncidentTimelinePage() {
     setBusy(false);
   }
 
+  // Sprint 5: the reporter's answer to a Resolved incident
+  async function closureAction(run, success) {
+    setBusy(true);
+    setFlash(null);
+    try {
+      const res = await run();
+      setFlash({ ok: true, text: `${res?.message || success}.` });
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      setFlash({ ok: false, text: `Not saved. ${err.message}` });
+    }
+    await load();
+    setBusy(false);
+  }
+
   function requestMove(status) {
     if (CONFIRM[status]) setPending(status);
     else moveTo(status);
@@ -281,6 +393,9 @@ export default function IncidentTimelinePage() {
   // Oldest first so the timeline reads top to bottom
   const events = [...(ticket.events || [])].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   const forward = nextStatuses.filter((s) => s !== 'Open');
+  const closure = data.closure || {};
+  const asset = ticket.assetId && typeof ticket.assetId === 'object' ? ticket.assetId : null;
+  const schedule = ticket.scheduleId && typeof ticket.scheduleId === 'object' ? ticket.scheduleId : null;
   const canReopen = nextStatuses.includes('Open');
 
   return (
@@ -303,7 +418,20 @@ export default function IncidentTimelinePage() {
           <div><dt>Location</dt><dd>{ticket.unit}</dd></div>
           <div><dt>Reported by</dt><dd>{nameOf(ticket.userPosted)}</dd></div>
           <div><dt>Assigned to</dt><dd>{ticket.assignedTo ? nameOf(ticket.assignedTo) : 'Not yet assigned'}</dd></div>
+          {asset && (
+            <div><dt>Equipment</dt><dd><Link to={`/assets/${asset._id}`}>{asset.name}</Link>{asset.active === false && ' (retired)'}</dd></div>
+          )}
+          {ticket.rating ? <div><dt>Rating</dt><dd><StarRating value={ticket.rating} readOnly /></dd></div> : null}
+          {ticket.reopenCount > 0 && <div><dt>Reopened</dt><dd>{ticket.reopenCount} time{ticket.reopenCount === 1 ? '' : 's'} by the reporter</dd></div>}
         </dl>
+        {(schedule || ticket.scheduleDue) && (
+          <p className="tag-row">
+            <span className="tag tag-preventive">Preventive maintenance</span>
+            {ticket.safetyCritical && <span className="tag tag-safety">Safety-critical</span>}
+            {ticket.scheduleDue && <span className="tag">Due {ticket.scheduleDue}</span>}
+            {schedule && <span className="tag tag-muted">{schedule.title} · every {schedule.every} {schedule.every === 1 ? schedule.unit.replace(/s$/, '') : schedule.unit}</span>}
+          </p>
+        )}
         {ticket.description && <p className="pf-description">{ticket.description}</p>}
         {ticket.photo && (
           <figure className="pf-photo">
@@ -318,6 +446,25 @@ export default function IncidentTimelinePage() {
       {flash && (
         <p className={`flash ${flash.ok ? 'flash-ok' : 'flash-error'}`} role={flash.ok ? 'status' : 'alert'}>
           {flash.text}
+        </p>
+      )}
+
+      {/* Sprint 5: the reporter confirms, reopens or rates */}
+      {(closure.canConfirm || closure.canRate) && (
+        <ClosurePanel
+          ticket={ticket}
+          closure={closure}
+          busy={busy}
+          onConfirm={(rating) => closureAction(() => confirmFix(id, rating), 'Thanks! The incident is closed')}
+          onReopen={(reason) => closureAction(() => reopenIncident(id, reason), 'Reopened and sent back to the technician')}
+          onRate={(rating) => closureAction(() => rateIncident(id, rating), `Rated ${rating} out of 5`)}
+        />
+      )}
+      {closure.waitingForReporter && !closure.canConfirm && (
+        <p className="pf-info" role="note">
+          Waiting for {nameOf(ticket.userPosted) || 'the reporter'} to confirm the fix.
+          {closure.autoCloseAt && <> If they don't answer, it closes automatically on <b>{formatDate(closure.autoCloseAt)}</b>.</>}
+          {' '}If they say it isn't fixed, it comes back to {nameOf(ticket.assignedTo) || 'the technician'} at a higher severity.
         </p>
       )}
 
@@ -392,7 +539,8 @@ export default function IncidentTimelinePage() {
           {events.map((e) => (
             <li key={e._id || `${e.type}-${e.createdAt}`} className={`pf-event pf-event-${e.type}`}>
               <p className="pf-event-text">{describe(e)}</p>
-              {(e.type === 'comment' || e.type === 'note') && e.comment && (
+              {e.type === 'rated' && <StarRating value={e.rating} readOnly />}
+              {(e.type === 'comment' || e.type === 'note' || e.type === 'reopened') && e.comment && (
                 <blockquote className="pf-event-comment">{e.comment}</blockquote>
               )}
               <time className="pf-event-time" dateTime={e.createdAt}>

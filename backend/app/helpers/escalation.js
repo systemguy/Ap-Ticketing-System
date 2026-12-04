@@ -255,7 +255,8 @@ async function escalateTicket(ticket, policy, now, people, admins) {
 	return true
 }
 
-// Checks every Open ticket and escalates the ones that are due
+// Checks every Open ticket and escalates the ones that are due.
+// Preventive maintenance tickets only escalate when they're safety-critical (safetyCritical: false is skipped).
 async function runEscalations(now = new Date()) {
 	const policies = await EscalationPolicy.find({ enabled: true })
 		.populate({ path: 'team', populate: { path: 'lead', select: 'name active' } })
@@ -269,7 +270,7 @@ async function runEscalations(now = new Date()) {
 		if (!policy.team || policy.team.active === false || !policy.levels.length) continue
 		const services = await Service.find({ teamId: policy.team.name }).select('name')
 		if (!services.length) continue
-		const tickets = await Ticket.find({ status: 'Open', escalationExhaustedAt: null, active: { $ne: false }, service: { $in: services.map((s) => s.name) } })
+		const tickets = await Ticket.find({ status: 'Open', escalationExhaustedAt: null, active: { $ne: false }, safetyCritical: { $ne: false }, service: { $in: services.map((s) => s.name) } })
 			.select('title unit service status severity createdAt escalationLevel escalationClockAt escalationExhaustedAt assignedTo')
 			.populate('assignedTo', 'name')
 		const people = new Map()

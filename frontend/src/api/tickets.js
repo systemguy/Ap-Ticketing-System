@@ -44,3 +44,17 @@ export const reassignTicket = (id, responderId) =>
 // Saved as a comment for the reporter, or a note for the ticket's team
 export const addComment = (id, text) =>
   apiFetch(`/tickets/${id}/comments`, { method: 'POST', body: JSON.stringify({ text }) });
+
+// ---- Sprint 5: closure confirmation and rating (the reporter only) ----
+
+// The reporter says it's fixed: Resolved -> Closed. rating (1-5) is optional.
+export const confirmFix = (id, rating) =>
+  apiFetch(`/tickets/${id}/confirm`, { method: 'POST', body: JSON.stringify(rating ? { rating } : {}) });
+
+// The reporter says it isn't fixed: back to the technician who resolved it, one severity higher
+export const reopenIncident = (id, reason) =>
+  apiFetch(`/tickets/${id}/reopen`, { method: 'POST', body: JSON.stringify({ reason }) });
+
+// Rate (or change the rating of) a Resolved or Closed incident
+export const rateIncident = (id, rating) =>
+  apiFetch(`/tickets/${id}/rating`, { method: 'PUT', body: JSON.stringify({ rating }) });

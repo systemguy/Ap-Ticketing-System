@@ -8,6 +8,7 @@ import { useSession } from '../../context/SessionContext';
 import Modal, { ErrorList } from '../../components/Modal';
 import { formatTime } from '../../data/shifts';
 import { serviceLabel } from '../../data/services';
+import AdminTabs from './AdminTabs';
 import './Admin.css';
 
 const NO_ONE = {
@@ -122,6 +123,7 @@ export default function AdminPage() {
     return (
       <main className="page page-wide">
         <h1>Admin portal</h1>
+        <AdminTabs />
         <ErrorList error={error} />
       </main>
     );
@@ -136,6 +138,7 @@ export default function AdminPage() {
       <p className="eyebrow">Administration</p>
       <h1>Admin portal</h1>
       <p className="lede">Teams, their leads and who is on call right now, their services, and every account in the system.</p>
+      <AdminTabs />
 
       <div className="stat-row">
         <div className="stat"><span className="stat-value">{counts.activeTickets}</span><span className="stat-label">Active tickets</span></div>
