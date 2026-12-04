@@ -32,7 +32,7 @@ async function main() {
   check('the lead closes an Open incident (normally illegal)', r.status === 200 && tk.status === 'Closed' && tk.resolved === true && tk.closedAt)
   let ev = overrideEvents(tk).at(-1)
   check('...the timeline records who, from, to and the reason', ev && ev.actor?.name === 'Morgan Lee' && ev.from === 'Open' && ev.to === 'Closed' && ev.comment === 'Duplicate of the building-wide outage' && ev.fields.includes('status'))
-  r = await call('PUT', `/tickets/update/${t._id}`, tim, { status: 'Resolved' })
+  r = await call('PUT', `/tickets/update/${t._id}`, morgan, { status: 'Resolved' })
   check('normal rules still hold for everyone else (Closed → Resolved refused)', r.status === 409, err(r))
   r = await override(admin, { status: 'Investigating', reason: 'Closed by mistake' })
   check('an admin forces Closed → Investigating (normally illegal)', r.status === 200 && (await get(t._id, admin)).status === 'Investigating')
@@ -110,7 +110,12 @@ async function main() {
   const tier = (k) => a.escalations.tiers.find((x) => x.tier === k) ?? {}
   check('escalations all time: 5 (tier 1: 3, tier 2: 1, final: 1), 1 skipped', a.escalations.allTime === 5 && tier('1').allTime === 3 && tier('2').allTime === 1 && tier('final').allTime === 1 && a.escalations.skippedCatchUp === 1, JSON.stringify(a.escalations))
   check('escalations this month: 4 (tier 1: 2, tier 2: 1, final: 1)', a.escalations.thisMonth === 4 && tier('1').thisMonth === 2)
-  check('overrides are counted on their own (PR #16 follow-up)', a.overrides?.allTime?.total === 1, JSON.stringify(a.overrides ?? 'missing'))
+  const ov = a.overrides
+  check('overrides are counted on their own: 1, a forced close, this month too', ov?.allTime?.total === 1 && ov.allTime.forcedCloses === 1 && ov.allTime.statusChanges === 1 && ov.allTime.incidents === 1 && ov.thisMonth.total === 1, JSON.stringify(ov ?? 'missing'))
+  // An override straight to Resolved sets resolvedAt, but it must not count as real work
+  mongo(`db.tickets.insertOne({title:'J',service:'ac repair',type:'ac repair',severity:2,description:'J',unit:'1',status:'Resolved',resolved:true,userPosted:ObjectId('${ids['riley.resident']}'),createdAt:${at(0)},resolvedAt:${at(5)},events:[{type:'override',fields:['status'],from:'Open',to:'Resolved',comment:'forced',actor:ObjectId('${ids['avery.admin']}'),createdAt:${at(5)}}]})`)
+  const a2 = (await call('GET', '/admin/analytics', admin)).data
+  check('an override straight to Resolved stays out of the time to resolve', a2.timing.allTime.resolve.count === 3 && Math.round(a2.timing.allTime.resolve.meanMinutes * 10) / 10 === 93.3 && a2.overrides.allTime.total === 2, JSON.stringify(a2.timing.allTime.resolve))
 
   mongo(`db.tickets.deleteMany({}); db.services.deleteMany({name:'old service'})`)
   done()

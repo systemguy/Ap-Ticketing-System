@@ -149,7 +149,7 @@ export default function AnalyticsPage({ embedded = false }) {
     );
   }
 
-  const { users, incidents, timing, topServices, topResponders, severityThisMonth, escalations, month } = data;
+  const { users, incidents, timing, topServices, topResponders, severityThisMonth, escalations, month, overrides } = data;
   const monthLabel = monthName(month.label);
   const sevRows = SEVERITIES.slice().reverse().map((s) => ({
     key: s.value,
@@ -270,6 +270,25 @@ export default function AnalyticsPage({ embedded = false }) {
           {sevTotal ? <Bars rows={sevRows} label="Incidents by severity this month" /> : <p className="muted">No incidents filed yet this month.</p>}
         </div>
       </section>
+
+      {/* Overrides: kept out of the mean times above, counted here instead */}
+      {overrides && (
+        <section className="admin-section" aria-labelledby="override-heading">
+          <h2 id="override-heading">Overrides</h2>
+          <div className="stat-row stat-row-3">
+            <Stat value={overrides.allTime.total.toLocaleString()} label="Overrides, all time"
+              note={`across ${plural(overrides.allTime.incidents, 'incident')}`} />
+            <Stat value={overrides.thisMonth.total.toLocaleString()} label={`Overrides in ${monthLabel}`}
+              note={`across ${plural(overrides.thisMonth.incidents, 'incident')}`} />
+            <Stat value={overrides.allTime.forcedCloses.toLocaleString()} label="Forced closes, all time"
+              note={`${overrides.allTime.statusChanges} status changes · ${overrides.allTime.reassignments} reassignments`} />
+          </div>
+          <p className="admin-note">
+            An override is an admin or team lead skipping the normal rules, always with a reason on the timeline. Overrides are left out of
+            the mean times above (a forced close isn't real work) and counted here instead.
+          </p>
+        </section>
+      )}
 
       {/* 5. Escalations */}
       <section className="admin-section" aria-labelledby="escalation-heading">
